@@ -10,6 +10,59 @@ using System.Collections.Generic;
 
 public class TanukiAgent : Agent
 {
+#if !UNITY_EDITOR && UNITY_STANDALONE
+    private static bool verificoPuertoMLAgents = false;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
+    private static void AutoConectarEjecutableAMLAgents()
+    {
+        if (verificoPuertoMLAgents) return;
+        verificoPuertoMLAgents = true;
+
+        try
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--mlagents-port")
+                {
+                    // Ya fue lanzado con puerto explicito (ej. via --env o reinicio automatico)
+                    return;
+                }
+            }
+
+            // Verificar si mlagents-learn esta esperando conexion en el puerto 5004 (como en el Editor)
+            var propiedadesRed = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+            var escuchasActivas = propiedadesRed.GetActiveTcpListeners();
+            bool puerto5004Activo = false;
+            for (int i = 0; i < escuchasActivas.Length; i++)
+            {
+                if (escuchasActivas[i].Port == 5004)
+                {
+                    puerto5004Activo = true;
+                    break;
+                }
+            }
+
+            if (puerto5004Activo && args.Length > 0 && System.IO.File.Exists(args[0]))
+            {
+                var info = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = args[0],
+                    Arguments = "--mlagents-port 5004",
+                    UseShellExecute = false
+                };
+                System.Diagnostics.Process.Start(info);
+                Application.Quit();
+            }
+        }
+        catch (System.Exception)
+        {
+            // Ignorar si el sistema operativo restringe la consulta de puertos
+        }
+    }
+#endif
+
     [Observable(numStackedObservations: 8)]
     public float speedZ = 0.0f;
 
@@ -373,8 +426,14 @@ public class TanukiAgent : Agent
     {
         timer += Time.fixedDeltaTime;
 
-        if (!lbc.grounded)
+        int maskSuelo = ~(1 << gameObject.layer);
+        bool ruedasEnPista = lbc.grounded &&
+                             Physics.Raycast(lbc.fTracksPoint.position, -transform.up, 0.65f, maskSuelo, QueryTriggerInteraction.Ignore) &&
+                             Physics.Raycast(lbc.bTracksPoint.position, -transform.up, 0.65f, maskSuelo, QueryTriggerInteraction.Ignore);
+
+        if (!ruedasEnPista)
         {
+            lbc.grounded = false;
             tiempoEnAire += Time.fixedDeltaTime;
         }
         else
@@ -382,8 +441,8 @@ public class TanukiAgent : Agent
             tiempoEnAire = 0.0f;
         }
 
-        // Termina el episodio si lleva mas de 0.25s fuera de la pista
-        if (timer > 0.5f && tiempoEnAire > 0.25f)
+        // Termina el episodio si lleva mas de 0.25s fuera de la pista o en caida libre
+        if (timer > 0.5f && (tiempoEnAire > 0.25f || (!ruedasEnPista && rb.linearVelocity.y < -9.5f)))
         {
             AddReward(-2.0f);
             EndEpisode();

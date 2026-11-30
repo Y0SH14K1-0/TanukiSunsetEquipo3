@@ -613,6 +613,11 @@ public class LongBoardControls : MonoBehaviour
             );
         }
 
+        int maskSueloFixed = ~(1 << gameObject.layer);
+        bool enSueloFixed = Physics.Raycast(fTracksPoint.position, -transform.up, 0.6f, maskSueloFixed, QueryTriggerInteraction.Ignore) &&
+                            Physics.Raycast(bTracksPoint.position, -transform.up, 0.6f, maskSueloFixed, QueryTriggerInteraction.Ignore);
+        grounded = enSueloFixed;
+
         if (grounded)
         {
             _fVelocity = Vector3.Project(rb.linearVelocity, transform.forward);
