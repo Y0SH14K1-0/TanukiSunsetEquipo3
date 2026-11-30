@@ -136,6 +136,18 @@ public class LongBoardControls : MonoBehaviour
         _gentleSlowdownCounter = 0f;
         _gainingPoints = false;
         _canFlip = false;
+        doOneEighty = false;
+        _canOneEighty = true;
+        _ridingFakie = false;
+        _fixLandingDir = false;
+        _fixLandingCooldown = 0f;
+        tanukiFliped = false;
+        tanukiIsFlipping = false;
+        _flipTanukiCounter = 999f;
+        if (tanukiAnimations != null)
+        {
+            tanukiAnimations.transform.localEulerAngles = Vector3.zero;
+        }
         rb.linearVelocity = transform.forward * minSpeed;
     }
     public void DisableGameplay()
@@ -299,7 +311,11 @@ public class LongBoardControls : MonoBehaviour
         }
 
 
-        if (Physics.Raycast(fTracksPoint.position, -transform.up, 0.6f) && Physics.Raycast(bTracksPoint.position, -transform.up, 0.6f)) //GROUNDED
+        bool frontGrounded = Physics.Raycast(fTracksPoint.position, -transform.up, 1.15f, ~0, QueryTriggerInteraction.Ignore);
+        bool backGrounded = Physics.Raycast(bTracksPoint.position, -transform.up, 1.15f, ~0, QueryTriggerInteraction.Ignore);
+        bool centerGrounded = (doOneEighty || _ridingFakie) &&
+                              Physics.Raycast(transform.position + transform.up * 0.25f, -transform.up, 1.35f, ~0, QueryTriggerInteraction.Ignore);
+        if ((frontGrounded && backGrounded) || (centerGrounded && (frontGrounded || backGrounded))) //GROUNDED
         {
             ////////////////////////////// Landing
             if (!grounded)
@@ -792,7 +808,20 @@ public class LongBoardControls : MonoBehaviour
     private void DoOneEighty()
     {
         _lSlideVal = 1f;
-        transform.Rotate(Vector3.up, oneEightyRotationSpeed * Time.fixedDeltaTime * Mathf.Clamp01(rb.linearVelocity.magnitude + 0.5f) * _startOneEightyDir);
+        float deltaYaw = oneEightyRotationSpeed * Time.fixedDeltaTime * Mathf.Clamp01(rb.linearVelocity.magnitude + 0.5f) * _startOneEightyDir;
+        if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out var hitRoad, 3.0f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            transform.Rotate(hitRoad.normal, deltaYaw, Space.World);
+            Vector3 forwardEnPista = Vector3.ProjectOnPlane(transform.forward, hitRoad.normal).normalized;
+            if (forwardEnPista.sqrMagnitude > 0.01f)
+            {
+                transform.rotation = Quaternion.Lerp(transform.rotation, Quaternion.LookRotation(forwardEnPista, hitRoad.normal), Time.fixedDeltaTime * 18f);
+            }
+        }
+        else
+        {
+            transform.Rotate(Vector3.up, deltaYaw);
+        }
     }
 
     public void SetBoardDirection(Vector3 direction)

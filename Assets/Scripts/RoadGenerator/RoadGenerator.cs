@@ -29,6 +29,18 @@ public class RoadGenerator : MonoBehaviour
     public RoadPathCameraAnimation roadPathCameraAnimation;
     public Transform roadPiecesParent;
 
+    [Header("Trazada de Linea por Proximidad (Forza / ACC)")]
+    public bool activarTrazadaLinea = true;
+    [Tooltip("Metros ANTES de llegar a la curva donde empieza a verse la trazada optima.")]
+    public float distanciaInicioTrazada = 15.0f;
+    public TrazadaLinea trazadaLinea;
+    private bool generandoPistaInicial = false;
+
+    public IEnumerable<RoadSegment> ObtenerSegmentosActivos()
+    {
+        return roadQueue;
+    }
+
     public string GetCurrentRoadLibraryClearId()
     {
         return levelRoadLibraries[currentCheckpointID].roadLibraryClearId;
@@ -43,7 +55,28 @@ public class RoadGenerator : MonoBehaviour
         currentRoadAnchorTransform = startRoadSegment.endPosition.transform;
         currentCheckpointID = 0;
 
+        generandoPistaInicial = true;
         GenerateInitialRoad();
+        generandoPistaInicial = false;
+
+        ActualizarTrazadaLinea();
+    }
+
+    public void ActualizarTrazadaLinea()
+    {
+        if (!activarTrazadaLinea || roadQueue == null) return;
+
+        if (trazadaLinea == null)
+        {
+            trazadaLinea = TrazadaLinea.ObtenerOCrear(this);
+        }
+
+        if (trazadaLinea != null)
+        {
+            trazadaLinea.mostrarLinea = activarTrazadaLinea;
+            trazadaLinea.mostrarTodaLaPista = false;
+            trazadaLinea.ReconstruirTrazada(roadQueue);
+        }
     }
 
     // Generate the first pieces of the level, grab the maximum allowed loaded segments by half.
@@ -132,6 +165,11 @@ public class RoadGenerator : MonoBehaviour
         if (roadPathCameraAnimation != null)
         {
             roadPathCameraAnimation.AddPathPoint(newSegment.transform.position);
+        }
+
+        if (!generandoPistaInicial)
+        {
+            ActualizarTrazadaLinea();
         }
     }
 

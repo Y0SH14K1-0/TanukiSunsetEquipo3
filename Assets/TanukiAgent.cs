@@ -27,8 +27,22 @@ public class TanukiAgent : Agent
     public float penalizacionObstaculo = -2.0f;
     public bool terminarEpisodioAlChocar = true;
 
+    [Header("Trazada de Curva por Proximidad (Forza / ACC)")]
+    [Tooltip("Metros ANTES de llegar a una curva donde empieza a dibujarse y evaluarse la trazada optima (no alarga la salida).")]
+    public float distanciaVisualizacionLinea = 15.0f;
+    [Tooltip("Radio lateral en metros dentro del cual se considera que el agente sigue la trazada optima de la curva.")]
+    public float radioToleranciaLinea = 4.5f;
+    [Tooltip("Recompensa continua por seguir la trazada optima de la curva hacia el apex.")]
+    public float recompensaSeguimientoLinea = 0.006f;
+    [Tooltip("Recompensa por obedecer el color dinamico de la curva: Verde (acelerar), Amarillo (soltar), Rojo (frenar/drift).")]
+    public float recompensaColorLinea = 0.005f;
+
     [Header("Debug")]
     public bool driftActivo = false;
+    public bool enRangoDeCurva = false;
+    public bool esquivandoObstaculoEnCurva = false;
+    public TrazadaLinea.ZonaVelocidad zonaLineaActual = TrazadaLinea.ZonaVelocidad.Verde_Acelerar;
+    public float distanciaLateralLinea = 0.0f;
 
 
     LongBoardControls lbc;
@@ -43,6 +57,7 @@ public class TanukiAgent : Agent
     private float tiempoEnAire = 0.0f;
     private float tiempoSinAvanzar = 0.0f;
     private float steerAnterior = 0.0f;
+    private int indiceNodoTrazada = 0;
     private HashSet<Collider> waypointsVisitados = new HashSet<Collider>();
     private float Norm(float current, float min, float max)
     {
@@ -90,6 +105,11 @@ public class TanukiAgent : Agent
         tiempoEnAire = 0.0f;
         tiempoSinAvanzar = 0.0f;
         steerAnterior = 0.0f;
+        indiceNodoTrazada = 0;
+        enRangoDeCurva = false;
+        esquivandoObstaculoEnCurva = false;
+        zonaLineaActual = TrazadaLinea.ZonaVelocidad.Verde_Acelerar;
+        distanciaLateralLinea = 0.0f;
 
         Physics.SyncTransforms();
         lbc.EnableGameplay();
@@ -98,7 +118,8 @@ public class TanukiAgent : Agent
     public override void CollectObservations(VectorSensor sensor)
     {  // Recolecta observaciones y arma el vector
         Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
-        speedZ = Norm(localVel.z, 0.0f, 50.0f);
+        float velAvance = (lbc.dirDot < -0.1f || lbc.doOneEighty) ? Mathf.Abs(localVel.z) : localVel.z;
+        speedZ = Norm(velAvance, 0.0f, 50.0f);
         speedX = Mathf.Clamp(localVel.x / 50.0f, -1.0f, 1.0f);
 
         // Sensores de vacio en los costados (ignoran triggers como Waypoints)
@@ -151,16 +172,27 @@ public class TanukiAgent : Agent
         driftActivo = drift;
 
         Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
+        float velAvance = (lbc.dirDot < -0.1f || lbc.doOneEighty) ? Mathf.Abs(localVel.z) : localVel.z;
         float maxSpd = lbc.maxSpeed > 0.1f ? lbc.maxSpeed : 50.0f;
-        float forwardSpeedNorm = Mathf.Clamp01(localVel.z / maxSpd);
+        float forwardSpeedNorm = Mathf.Clamp01(velAvance / maxSpd);
 
-        // Recompensa continua por avanzar hacia adelante
+        // Recompensa continua por avanzar hacia adelante (incluyendo cuando va en Fakie / de espaldas)
         AddReward(0.005f * forwardSpeedNorm);
 
         // Recompensa por drifteo controlado avanzando sobre la pista
-        if (lbc.drifting && lbc.grounded && lbc.dirDot > 0.35f && lbc.dirDotABS < 0.92f && rb.linearVelocity.magnitude > 10.0f)
+        if (lbc.drifting && lbc.grounded && lbc.dirDotABS > 0.35f && lbc.dirDotABS < 0.92f && rb.linearVelocity.magnitude > 10.0f)
         {
             AddReward(recompensaDrift * Mathf.Abs(lbc.driftVal));
+        }
+
+        // Recompensa basada en el seguimiento de la trazada optima y su codigo de colores (Verde, Amarillo, Rojo)
+        AplicarRecompensaTrazadaLinea(steer, accel, drift);
+
+        if (visualizar)
+        {
+            if (girar != null) girar.value = steer;
+            if (acelerar != null) acelerar.color = accel > 0.1f ? Color.green : Color.white;
+            if (frenar != null) frenar.color = accel < -0.1f ? Color.red : Color.white;
         }
 
         // Ligera penalizacion por paso para incentivar velocidad
@@ -170,6 +202,116 @@ public class TanukiAgent : Agent
         float cambioGiro = Mathf.Abs(steer - steerAnterior);
         AddReward(-0.002f * cambioGiro);
         steerAnterior = steer;
+    }
+
+    private void AplicarRecompensaTrazadaLinea(float steer, float accel, bool drift)
+    {
+        if (TrazadaLinea.Instance == null || !TrazadaLinea.Instance.TieneTrazadaValida)
+        {
+            return;
+        }
+
+        float velocidadActual = rb.linearVelocity.magnitude;
+        TrazadaLinea.EvaluacionAgenteTrazada eval = TrazadaLinea.Instance.EvaluarAgente(
+            transform.position,
+            rb.linearVelocity,
+            transform.forward,
+            steer,
+            accel,
+            drift && lbc.grounded,
+            distanciaVisualizacionLinea,
+            ref indiceNodoTrazada
+        );
+
+        if (!eval.valido || !eval.enRangoCurva)
+        {
+            enRangoDeCurva = false;
+            esquivandoObstaculoEnCurva = false;
+            zonaLineaActual = TrazadaLinea.ZonaVelocidad.Verde_Acelerar;
+            distanciaLateralLinea = 0.0f;
+            return;
+        }
+
+        enRangoDeCurva = true;
+        esquivandoObstaculoEnCurva = eval.esquivandoObstaculo;
+        zonaLineaActual = eval.zona;
+        distanciaLateralLinea = eval.distanciaLateral;
+
+        // 1. Recompensa por seguir la trazada optima de la curva (que ya esquiva obstaculos hacia el apex)
+        float tolerancia = eval.esquivandoObstaculo
+            ? Mathf.Max(0.5f, radioToleranciaLinea * 0.78f)
+            : Mathf.Max(0.5f, radioToleranciaLinea);
+        float factorCercania = Mathf.Clamp01(1.0f - (eval.distanciaLateral / tolerancia));
+        Vector3 dirMovimiento = rb.linearVelocity.sqrMagnitude > 4.0f
+            ? rb.linearVelocity.normalized
+            : (lbc.dirDot < -0.1f ? -transform.forward : transform.forward);
+        float alineacionConCurva = Vector3.Dot(dirMovimiento, eval.tangenteObjetivo);
+
+        float multiplicadorEsquive = eval.esquivandoObstaculo ? 1.35f : 1.0f;
+        if (alineacionConCurva > 0.2f)
+        {
+            AddReward(recompensaSeguimientoLinea * multiplicadorEsquive * factorCercania * alineacionConCurva);
+        }
+
+        // Recompensa por apuntar el giro (steer) hacia la trazada optima y esquivar obstaculos
+        if (eval.anguloErrorConduccion > 3.5f)
+        {
+            float signoFakie = lbc.dirDot < -0.1f ? -1.0f : 1.0f;
+            float giroDeseado = Mathf.Clamp((eval.anguloErrorSigno * signoFakie) / 28.0f, -1.0f, 1.0f);
+            float concordanciaGiro = 1.0f - Mathf.Clamp01(Mathf.Abs(steer - giroDeseado));
+            AddReward(0.0028f * multiplicadorEsquive * concordanciaGiro);
+        }
+
+        if (eval.distanciaLateral > tolerancia)
+        {
+            float excesoLateral = Mathf.Clamp01((eval.distanciaLateral - tolerancia) / tolerancia);
+            AddReward(-0.0018f * multiplicadorEsquive * excesoLateral);
+        }
+
+        // 2. Recompensa por responder al color dinamico de la curva (Verde, Amarillo, Rojo) segun como va el Tanuki
+        switch (eval.zona)
+        {
+            case TrazadaLinea.ZonaVelocidad.Verde_Acelerar:
+                // Verde: Salida de la curva tras el apex o velocidad controlada -> Acelerar
+                if (accel > 0.15f)
+                {
+                    AddReward(recompensaColorLinea * accel * Mathf.Lerp(0.5f, 1.0f, factorCercania));
+                }
+                else if (accel < -0.2f)
+                {
+                    AddReward(-0.5f * recompensaColorLinea);
+                }
+                break;
+
+            case TrazadaLinea.ZonaVelocidad.Amarillo_SoltarAcelerador:
+                // Amarillo: Aproximacion o transicion en el apex -> Dejar de acelerar / mantener velocidad optima
+                if (accel >= -0.35f && accel <= 0.35f)
+                {
+                    float cercaniaVel = 1.0f - Mathf.Clamp01(Mathf.Abs(velocidadActual - eval.velocidadOptima) / 15.0f);
+                    AddReward(recompensaColorLinea * Mathf.Lerp(0.6f, 1.0f, cercaniaVel));
+                }
+                else if (accel > 0.75f && velocidadActual > eval.velocidadOptima + 2.5f)
+                {
+                    AddReward(-0.4f * recompensaColorLinea);
+                }
+                break;
+
+            case TrazadaLinea.ZonaVelocidad.Rojo_FrenarODrift:
+                // Rojo: Entrada a la curva con velocidad alta -> Frenar y/o hacer Drift para dar la curva por el apex
+                bool frenaODriftea = (accel < -0.05f) || (drift && lbc.grounded);
+                if (frenaODriftea)
+                {
+                    float intensidad = 0.0f;
+                    if (accel < -0.05f) intensidad += Mathf.Abs(accel) * 0.7f;
+                    if (drift && lbc.grounded) intensidad += 0.65f;
+                    AddReward(recompensaColorLinea * Mathf.Clamp01(intensidad) * Mathf.Lerp(0.5f, 1.0f, factorCercania));
+                }
+                else if (accel > 0.4f && velocidadActual > eval.velocidadOptima + 3.0f)
+                {
+                    AddReward(-0.65f * recompensaColorLinea);
+                }
+                break;
+        }
     }
 
     private bool EsObstaculo(GameObject obj)
@@ -231,7 +373,19 @@ public class TanukiAgent : Agent
     {
         timer += Time.fixedDeltaTime;
 
-        if (!lbc.grounded)
+        // Verificar tanto lbc.grounded como raycast directo a la pista para que al girar 180 (de espaldas / Fakie)
+        // sobre la pendiente de la pista nunca lo marque falsamente como "cayendo"
+        bool sobreAsfalto = lbc.grounded ||
+                            lbc.doOneEighty ||
+                            Physics.Raycast(
+                                transform.position + Vector3.up * 0.6f,
+                                Vector3.down,
+                                2.4f,
+                                capaPista.value != 0 ? capaPista : ~0,
+                                QueryTriggerInteraction.Ignore
+                            );
+
+        if (!sobreAsfalto)
         {
             tiempoEnAire += Time.fixedDeltaTime;
         }
@@ -240,16 +394,17 @@ public class TanukiAgent : Agent
             tiempoEnAire = 0.0f;
         }
 
-        // Termina el episodio si lleva mas de 0.25s fuera de la pista
-        if (timer > 0.5f && tiempoEnAire > 0.25f)
+        // Termina el episodio si realmente salio de la pista (mas de 0.35s sin asfalto debajo)
+        if (timer > 0.5f && tiempoEnAire > 0.35f)
         {
             AddReward(-2.0f);
             EndEpisode();
             return;
         }
 
-        // Termina el episodio si se queda atascado o yendo hacia atras
-        float forwardSpeed = transform.InverseTransformDirection(rb.linearVelocity).z;
+        // Termina el episodio si se queda atascado (soportando cuando avanza de espaldas / Fakie tras un 180)
+        Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
+        float forwardSpeed = (lbc.dirDot < -0.1f || lbc.doOneEighty) ? Mathf.Abs(localVel.z) : localVel.z;
         if (timer > 1.0f && forwardSpeed < 1.0f)
         {
             tiempoSinAvanzar += Time.fixedDeltaTime;
