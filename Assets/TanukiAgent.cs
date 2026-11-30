@@ -373,19 +373,7 @@ public class TanukiAgent : Agent
     {
         timer += Time.fixedDeltaTime;
 
-        // Verificar tanto lbc.grounded como raycast directo a la pista para que al girar 180 (de espaldas / Fakie)
-        // sobre la pendiente de la pista nunca lo marque falsamente como "cayendo"
-        bool sobreAsfalto = lbc.grounded ||
-                            lbc.doOneEighty ||
-                            Physics.Raycast(
-                                transform.position + Vector3.up * 0.6f,
-                                Vector3.down,
-                                2.4f,
-                                capaPista.value != 0 ? capaPista : ~0,
-                                QueryTriggerInteraction.Ignore
-                            );
-
-        if (!sobreAsfalto)
+        if (!lbc.grounded)
         {
             tiempoEnAire += Time.fixedDeltaTime;
         }
@@ -394,8 +382,8 @@ public class TanukiAgent : Agent
             tiempoEnAire = 0.0f;
         }
 
-        // Termina el episodio si realmente salio de la pista (mas de 0.35s sin asfalto debajo)
-        if (timer > 0.5f && tiempoEnAire > 0.35f)
+        // Termina el episodio si lleva mas de 0.25s fuera de la pista
+        if (timer > 0.5f && tiempoEnAire > 0.25f)
         {
             AddReward(-2.0f);
             EndEpisode();

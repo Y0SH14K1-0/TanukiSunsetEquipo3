@@ -311,11 +311,9 @@ public class LongBoardControls : MonoBehaviour
         }
 
 
-        bool frontGrounded = Physics.Raycast(fTracksPoint.position, -transform.up, 1.15f, ~0, QueryTriggerInteraction.Ignore);
-        bool backGrounded = Physics.Raycast(bTracksPoint.position, -transform.up, 1.15f, ~0, QueryTriggerInteraction.Ignore);
-        bool centerGrounded = (doOneEighty || _ridingFakie) &&
-                              Physics.Raycast(transform.position + transform.up * 0.25f, -transform.up, 1.35f, ~0, QueryTriggerInteraction.Ignore);
-        if ((frontGrounded && backGrounded) || (centerGrounded && (frontGrounded || backGrounded))) //GROUNDED
+        int maskSuelo = ~(1 << gameObject.layer);
+        if (Physics.Raycast(fTracksPoint.position, -transform.up, 0.6f, maskSuelo, QueryTriggerInteraction.Ignore) &&
+            Physics.Raycast(bTracksPoint.position, -transform.up, 0.6f, maskSuelo, QueryTriggerInteraction.Ignore)) //GROUNDED
         {
             ////////////////////////////// Landing
             if (!grounded)
@@ -809,7 +807,8 @@ public class LongBoardControls : MonoBehaviour
     {
         _lSlideVal = 1f;
         float deltaYaw = oneEightyRotationSpeed * Time.fixedDeltaTime * Mathf.Clamp01(rb.linearVelocity.magnitude + 0.5f) * _startOneEightyDir;
-        if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out var hitRoad, 3.0f, ~0, QueryTriggerInteraction.Ignore))
+        int maskSuelo = ~(1 << gameObject.layer);
+        if (Physics.Raycast(fTracksPoint.position, -transform.up, out var hitRoad, 0.8f, maskSuelo, QueryTriggerInteraction.Ignore))
         {
             transform.Rotate(hitRoad.normal, deltaYaw, Space.World);
             Vector3 forwardEnPista = Vector3.ProjectOnPlane(transform.forward, hitRoad.normal).normalized;
