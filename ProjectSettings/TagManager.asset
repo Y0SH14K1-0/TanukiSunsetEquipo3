@@ -9,6 +9,7 @@ TagManager:
   - Car
   - Ramp
   - Waypoint
+  - Obstacle
   layers:
   - Default
   - TransparentFX
