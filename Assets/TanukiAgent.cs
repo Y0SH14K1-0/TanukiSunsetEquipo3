@@ -19,6 +19,8 @@ public class TanukiAgent : Agent
     [Header("Configuracion de Pista y Sensores")]
     public LayerMask capaPista;
     public LayerMask capaObstaculos;
+    [Tooltip("Capa del trigger de la meta (por defecto la capa 'end')")]
+    public LayerMask capaMeta;
     public float distanciaSensorLateral = 2.0f;
 
     [Header("Parametros de Recompensa")]
@@ -26,6 +28,8 @@ public class TanukiAgent : Agent
     public float recompensaDrift = 0.004f;
     public float penalizacionObstaculo = -2.0f;
     public bool terminarEpisodioAlChocar = true;
+    public float recompensaMeta = 2.0f;
+    public bool terminarEpisodioEnMeta = true;
 
     [Header("Debug")]
     public bool driftActivo = false;
@@ -44,6 +48,16 @@ public class TanukiAgent : Agent
     private float tiempoSinAvanzar = 0.0f;
     private float steerAnterior = 0.0f;
     private HashSet<Collider> waypointsVisitados = new HashSet<Collider>();
+
+    // ---- Metricas de tiempo (se ven en TensorBoard) ----
+    private StatsRecorder stats;
+    private bool episodioEnCurso = false;
+    private string motivoFin = "MaxStep";
+    private float tiempoPrimerWaypoint = -1.0f;
+    private float tiempoUltimoWaypoint = -1.0f;
+    private float tiempoMeta = -1.0f;
+    private float tiempoDrifteando = 0.0f;
+    private float distanciaRecorrida = 0.0f;
     private float Norm(float current, float min, float max)
     {
         float normalizedValue = (current - min) / (max - min);
@@ -58,6 +72,7 @@ public class TanukiAgent : Agent
         initialRotation = transform.rotation;
         rb = GetComponent<Rigidbody>();
         lbc = GetComponent<LongBoardControls>();
+        stats = Academy.Instance.StatsRecorder;
 
         if (capaObstaculos.value == 0)
         {
@@ -67,10 +82,29 @@ public class TanukiAgent : Agent
                 capaObstaculos = 1 << obstacleLayer;
             }
         }
+
+        if (capaMeta.value == 0)
+        {
+            int metaLayer = LayerMask.NameToLayer("end");
+            if (metaLayer != -1)
+            {
+                capaMeta = 1 << metaLayer;
+            }
+            else
+            {
+                Debug.LogWarning("TanukiAgent: no existe la capa 'end', no se va a detectar la meta.");
+            }
+        }
     }
 
     public override void OnEpisodeBegin()
     {  // Acciones a realizar al inicio de un episodio de entrenamiento
+        // Registra las metricas del episodio anterior (cubre choques, caidas, meta y MaxStep)
+        if (episodioEnCurso)
+        {
+            RegistrarMetricasEpisodio();
+        }
+
         transform.position = initialPosition;
         transform.rotation = initialRotation;
         rb.position = initialPosition;
@@ -90,6 +124,14 @@ public class TanukiAgent : Agent
         tiempoEnAire = 0.0f;
         tiempoSinAvanzar = 0.0f;
         steerAnterior = 0.0f;
+
+        episodioEnCurso = true;
+        motivoFin = "MaxStep";
+        tiempoPrimerWaypoint = -1.0f;
+        tiempoUltimoWaypoint = -1.0f;
+        tiempoMeta = -1.0f;
+        tiempoDrifteando = 0.0f;
+        distanciaRecorrida = 0.0f;
 
         Physics.SyncTransforms();
         lbc.EnableGameplay();
@@ -172,6 +214,12 @@ public class TanukiAgent : Agent
         steerAnterior = steer;
     }
 
+    private bool EsMeta(GameObject obj)
+    {
+        if (obj == null) return false;
+        return (capaMeta.value & (1 << obj.layer)) != 0;
+    }
+
     private bool EsObstaculo(GameObject obj)
     {
         if (obj == null) return false;
@@ -185,6 +233,7 @@ public class TanukiAgent : Agent
             AddReward(penalizacionObstaculo);
             if (terminarEpisodioAlChocar)
             {
+                motivoFin = "Choque";
                 EndEpisode();
             }
         }
@@ -192,16 +241,35 @@ public class TanukiAgent : Agent
 
     private void OnTriggerEnter(Collider other)
     {
+        if (EsMeta(other.gameObject))
+        {
+            if (tiempoMeta < 0.0f)
+            {
+                tiempoMeta = timer;
+                AddReward(recompensaMeta);
+                if (terminarEpisodioEnMeta)
+                {
+                    motivoFin = "Meta";
+                    EndEpisode();
+                }
+            }
+            return;
+        }
+
         if (other.CompareTag("Waypoint") && !waypointsVisitados.Contains(other))
         {
             waypointsVisitados.Add(other);
             AddReward(recompensaWaypoint);
+
+            if (tiempoPrimerWaypoint < 0.0f) tiempoPrimerWaypoint = timer;
+            tiempoUltimoWaypoint = timer;
         }
         else if (EsObstaculo(other.gameObject))
         {
             AddReward(penalizacionObstaculo);
             if (terminarEpisodioAlChocar)
             {
+                motivoFin = "Choque";
                 EndEpisode();
             }
         }
@@ -230,6 +298,8 @@ public class TanukiAgent : Agent
     private void FixedUpdate()
     {
         timer += Time.fixedDeltaTime;
+        distanciaRecorrida += rb.linearVelocity.magnitude * Time.fixedDeltaTime;
+        if (lbc.drifting) tiempoDrifteando += Time.fixedDeltaTime;
 
         if (!lbc.grounded)
         {
@@ -244,6 +314,7 @@ public class TanukiAgent : Agent
         if (timer > 0.5f && tiempoEnAire > 0.25f)
         {
             AddReward(-2.0f);
+            motivoFin = "Caida";
             EndEpisode();
             return;
         }
@@ -256,6 +327,7 @@ public class TanukiAgent : Agent
             if (tiempoSinAvanzar > 2.0f)
             {
                 AddReward(-1.0f);
+                motivoFin = "Atascado";
                 EndEpisode();
                 return;
             }
@@ -266,6 +338,36 @@ public class TanukiAgent : Agent
         }
     }
 
+    // Envia las metricas de tiempo del episodio a TensorBoard (seccion "Tanuki/...").
+    // Los tiempos son en segundos de simulacion, no dependen del time_scale.
+    private void RegistrarMetricasEpisodio()
+    {
+        episodioEnCurso = false;
+        if (stats == null || timer <= 0.0f) return;
 
+        int visitados = waypointsVisitados.Count;
+
+        // Tiempo
+        stats.Add("Tanuki/Tiempo/Duracion Episodio (s)", timer);
+        stats.Add("Tanuki/Tiempo/Porcentaje en Drift", tiempoDrifteando / timer);
+        if (tiempoPrimerWaypoint >= 0.0f)
+            stats.Add("Tanuki/Tiempo/Primer Waypoint (s)", tiempoPrimerWaypoint);
+        if (visitados > 1)
+            stats.Add("Tanuki/Tiempo/Promedio entre Waypoints (s)",
+                      (tiempoUltimoWaypoint - tiempoPrimerWaypoint) / (visitados - 1));
+        if (tiempoMeta >= 0.0f)
+            stats.Add("Tanuki/Tiempo/Llegada a Meta (s)", tiempoMeta);
+
+        // Progreso
+        stats.Add("Tanuki/Progreso/Waypoints Visitados", visitados);
+        stats.Add("Tanuki/Progreso/Waypoints por Segundo", visitados / timer);
+        stats.Add("Tanuki/Progreso/Velocidad Promedio (m/s)", distanciaRecorrida / timer);
+
+        // Como termino el episodio (el promedio da la tasa de cada motivo)
+        stats.Add("Tanuki/Fin/Choque", motivoFin == "Choque" ? 1.0f : 0.0f);
+        stats.Add("Tanuki/Fin/Caida", motivoFin == "Caida" ? 1.0f : 0.0f);
+        stats.Add("Tanuki/Fin/Atascado", motivoFin == "Atascado" ? 1.0f : 0.0f);
+        stats.Add("Tanuki/Fin/MaxStep", motivoFin == "MaxStep" ? 1.0f : 0.0f);
+        stats.Add("Tanuki/Fin/Llego a Meta", tiempoMeta >= 0.0f ? 1.0f : 0.0f);
+    }
 }
-
