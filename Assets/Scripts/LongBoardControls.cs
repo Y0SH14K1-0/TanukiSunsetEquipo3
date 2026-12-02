@@ -136,6 +136,18 @@ public class LongBoardControls : MonoBehaviour
         _gentleSlowdownCounter = 0f;
         _gainingPoints = false;
         _canFlip = false;
+        doOneEighty = false;
+        _canOneEighty = true;
+        _ridingFakie = false;
+        _fixLandingDir = false;
+        _fixLandingCooldown = 0f;
+        tanukiFliped = false;
+        tanukiIsFlipping = false;
+        _flipTanukiCounter = 999f;
+        if (tanukiAnimations != null)
+        {
+            tanukiAnimations.transform.localEulerAngles = Vector3.zero;
+        }
         rb.linearVelocity = transform.forward * minSpeed;
     }
     public void DisableGameplay()
@@ -299,7 +311,9 @@ public class LongBoardControls : MonoBehaviour
         }
 
 
-        if (Physics.Raycast(fTracksPoint.position, -transform.up, 0.6f) && Physics.Raycast(bTracksPoint.position, -transform.up, 0.6f)) //GROUNDED
+        int maskSuelo = ~(1 << gameObject.layer);
+        if (Physics.Raycast(fTracksPoint.position, -transform.up, 0.6f, maskSuelo, QueryTriggerInteraction.Ignore) &&
+            Physics.Raycast(bTracksPoint.position, -transform.up, 0.6f, maskSuelo, QueryTriggerInteraction.Ignore)) //GROUNDED
         {
             ////////////////////////////// Landing
             if (!grounded)
@@ -599,6 +613,11 @@ public class LongBoardControls : MonoBehaviour
             );
         }
 
+        int maskSueloFixed = ~(1 << gameObject.layer);
+        bool enSueloFixed = Physics.Raycast(fTracksPoint.position, -transform.up, 0.6f, maskSueloFixed, QueryTriggerInteraction.Ignore) &&
+                            Physics.Raycast(bTracksPoint.position, -transform.up, 0.6f, maskSueloFixed, QueryTriggerInteraction.Ignore);
+        grounded = enSueloFixed;
+
         if (grounded)
         {
             _fVelocity = Vector3.Project(rb.linearVelocity, transform.forward);
@@ -792,7 +811,21 @@ public class LongBoardControls : MonoBehaviour
     private void DoOneEighty()
     {
         _lSlideVal = 1f;
-        transform.Rotate(Vector3.up, oneEightyRotationSpeed * Time.fixedDeltaTime * Mathf.Clamp01(rb.linearVelocity.magnitude + 0.5f) * _startOneEightyDir);
+        float deltaYaw = oneEightyRotationSpeed * Time.fixedDeltaTime * Mathf.Clamp01(rb.linearVelocity.magnitude + 0.5f) * _startOneEightyDir;
+        int maskSuelo = ~(1 << gameObject.layer);
+        if (Physics.Raycast(fTracksPoint.position, -transform.up, out var hitRoad, 0.8f, maskSuelo, QueryTriggerInteraction.Ignore))
+        {
+            transform.Rotate(hitRoad.normal, deltaYaw, Space.World);
+            Vector3 forwardEnPista = Vector3.ProjectOnPlane(transform.forward, hitRoad.normal).normalized;
+            if (forwardEnPista.sqrMagnitude > 0.01f)
+            {
+                transform.rotation = Quaternion.Lerp(transform.rotation, Quaternion.LookRotation(forwardEnPista, hitRoad.normal), Time.fixedDeltaTime * 18f);
+            }
+        }
+        else
+        {
+            transform.Rotate(Vector3.up, deltaYaw);
+        }
     }
 
     public void SetBoardDirection(Vector3 direction)

@@ -4,7 +4,10 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/Gameplay_ITESM_Retos.unity
+    guid: 06d9b011a315c7044823048aa1751112
   m_configObjects:
     com.unity.addressableassets: {fileID: 11400000, guid: 728ae558e25603e4996a532c52b9cc6a, type: 2}
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
