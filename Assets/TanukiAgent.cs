@@ -101,6 +101,13 @@ public class TanukiAgent : Agent
     public TrazadaLinea.ZonaVelocidad zonaLineaActual = TrazadaLinea.ZonaVelocidad.Verde_Acelerar;
     public float distanciaLateralLinea = 0.0f;
 
+    [Header("Comparativa A vs B (Tanuki03)")]
+    [Tooltip("Si esta desactivado, el agente no usa la trazada geometrica para recompensar (sistema B).")]
+    public bool usarTrazadaGeometrica = true;
+    [HideInInspector] public float tiempoPrimeraAccion = -1.0f;
+    [HideInInspector] public int contadorCaidas = 0;
+    [HideInInspector] public int contadorMetas = 0;
+
 
     LongBoardControls lbc;
     Vector3 initialPosition;
@@ -265,6 +272,7 @@ public class TanukiAgent : Agent
         lbc.myVertical = accel;
         lbc.myDrift = drift;
         driftActivo = drift;
+        if (tiempoPrimeraAccion < 0.0f) tiempoPrimeraAccion = Time.realtimeSinceStartup;
 
         Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
         float velAvance = (lbc.dirDot < -0.1f || lbc.doOneEighty) ? Mathf.Abs(localVel.z) : localVel.z;
@@ -281,7 +289,7 @@ public class TanukiAgent : Agent
         }
 
         // Recompensa basada en el seguimiento de la trazada optima y su codigo de colores (Verde, Amarillo, Rojo)
-        AplicarRecompensaTrazadaLinea(steer, accel, drift);
+        if (usarTrazadaGeometrica) AplicarRecompensaTrazadaLinea(steer, accel, drift);
 
         if (visualizar)
         {
@@ -441,6 +449,7 @@ public class TanukiAgent : Agent
             if (tiempoMeta < 0.0f)
             {
                 tiempoMeta = timer;
+                contadorMetas++;
                 AddReward(recompensaMeta);
                 if (terminarEpisodioEnMeta)
                 {
@@ -516,6 +525,7 @@ public class TanukiAgent : Agent
         {
             AddReward(-2.0f);
             motivoFin = "Caida";
+            contadorCaidas++;
             EndEpisode();
             return;
         }

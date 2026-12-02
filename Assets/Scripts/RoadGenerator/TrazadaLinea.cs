@@ -186,6 +186,7 @@ public class TrazadaLinea : MonoBehaviour
     private float ultimaDistanciaAntesDeCurva = -1.0f;
 
     public bool TieneTrazadaValida => tramosCurva.Count > 0;
+    [HideInInspector] public double ultimoTiempoGeneracionMs = 0.0;
 
     public static TrazadaLinea ObtenerOCrear(RoadGenerator generador)
     {
@@ -460,6 +461,7 @@ public class TrazadaLinea : MonoBehaviour
     public void ReconstruirTrazada(IEnumerable<RoadSegment> segmentosActivos)
     {
         if (segmentosActivos == null) return;
+        var cronometroGeneracion = System.Diagnostics.Stopwatch.StartNew();
 
         InicializarRenderizadorMalla();
         Physics.SyncTransforms();
@@ -523,6 +525,7 @@ public class TrazadaLinea : MonoBehaviour
         }
 
         cacheIndiceCurvaVisual = 0;
+        ultimoTiempoGeneracionMs = cronometroGeneracion.Elapsed.TotalMilliseconds;
     }
 
     private TramoCurva ConstruirTramoCurva(
