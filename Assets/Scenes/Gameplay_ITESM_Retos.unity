@@ -14148,6 +14148,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2337588818755095235}
   - component: {fileID: 2467014204572694262}
+  - component: {fileID: 2467014204572694263}
   m_Layer: 0
   m_Name: RoadGenerator
   m_TagString: Untagged
@@ -14227,6 +14228,53 @@ MonoBehaviour:
   startTriggerCountSinceLevelLoaded: 0
   roadPathCameraAnimation: {fileID: 0}
   roadPiecesParent: {fileID: 1617363551}
+  activarTrazadaLinea: 1
+  distanciaInicioTrazada: 15
+  trazadaLinea: {fileID: 2467014204572694263}
+--- !u!114 &2467014204572694263
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1297522290167567890}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b92f341c92a4d8b9e15763a02c5f941, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mostrarLinea: 1
+  distanciaAntesDeCurva: 15
+  distanciaInicioVisualizacion: 15
+  distanciaAnticipacionAparicion: 18
+  distanciaMinimaVisibilidadCamara: 2.8
+  distanciaTramoVisible: 140
+  distanciaFadeEntrada: 3
+  distanciaFadeSalida: 4
+  mostrarTodaLaPista: 0
+  esquivarObstaculos: 1
+  mascaraObstaculos:
+    serializedVersion: 2
+    m_Bits: 256
+  margenSeguridadObstaculo: 2.45
+  distanciaAnticipacionEsquive: 4.5
+  suavidadCambioCarrilEsquive: 16
+  anchoLinea: 0.95
+  alturaSobrePista: 0.14
+  resolucionMuestreo: 1
+  margenBordePista: 1.8
+  estiloSegmentadoForza: 1
+  velocidadMaximaRecta: 45
+  velocidadMinimaCurva: 15.5
+  distanciaAnticipacionFrenado: 24
+  curvaturaMaximaFrenado: 1.65
+  colorVerdeAcelerar: {r: 0.05, g: 0.96, b: 0.28, a: 0.94}
+  colorAmarilloPrecaucion: {r: 1, g: 0.88, b: 0.05, a: 0.96}
+  colorRojoFrenar: {r: 1, g: 0.14, b: 0.12, a: 0.98}
+  objetivoVisualizacion: {fileID: 3827225111448685045}
+  mascaraPista:
+    serializedVersion: 2
+    m_Bits: 65
 --- !u!4 &2665092952476430172
 Transform:
   m_ObjectHideFlags: 0
