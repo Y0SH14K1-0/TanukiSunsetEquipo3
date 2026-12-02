@@ -198,7 +198,7 @@ Requisitos: Unity `6000.3.28f1` (ProjectSettings/ProjectVersion.txt), paquete `c
 | Dependencias de ML-Agents en TrazadaLinea.cs | Ninguna (verificado) |
 | Metricas, meta y tags de tagEnd presentes | Verificado por lectura de codigo y `git grep` |
 | Escena y prefabs de tagEnd intactos | Verificado (`git diff` sin cambios en esos archivos) |
-| Build de Unity (player) | Ver seccion 7 (resultado de la compilacion con Unity) |
+| Build de Unity (player) en batch | **No verificado**: Unity Editor estaba abierto con el proyecto (PID 26076) y el modo batch no puede abrirlo. Pendiente de cerrar el Editor y repetir. |
 | Ejecucion en Play y entrenamiento completo | **No verificado** en esta sesion. Requiere ejecutar Unity con la escena y `mlagents-learn`. |
 
 ---
@@ -217,4 +217,6 @@ Requisitos: Unity `6000.3.28f1` (ProjectSettings/ProjectVersion.txt), paquete `c
 
 ## 7. Estado de la compilacion con Unity
 
-Se intento generar el ejecutable con Unity en modo batch sobre tagEnd. El resultado se registra al final de la sesion; ver el mensaje de cierre.
+- Intento realizado: build en modo batch (`Tanuki Sunset > Generar Ejecutable`) sobre `tagEnd`.
+- Resultado: no ejecutado. Unity salio con codigo 1 sin llegar a compilar porque el proyecto ya estaba abierto en el Editor (PID 26076).
+- Para completar la validacion: cerrar Unity, guardar cambios pendientes y ejecutar de nuevo el menu o el comando batch. Si el build termina sin errores, la compilacion de Unity queda verificada.
