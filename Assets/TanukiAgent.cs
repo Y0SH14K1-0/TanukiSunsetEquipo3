@@ -94,6 +94,16 @@ public class TanukiAgent : Agent
     [Tooltip("Recompensa por obedecer el color dinamico de la curva: Verde (acelerar), Amarillo (soltar), Rojo (frenar/drift).")]
     public float recompensaColorLinea = 0.005f;
 
+    [Header("Recompensa por Rapidez")]
+    [Tooltip("Premio por velocidad en cada decision cuando va al maximo (maxSpeed). Crece con el cuadrado de la velocidad.")]
+    public float recompensaVelocidad = 0.008f;
+    [Tooltip("Bono extra maximo al llegar a la meta en tiempoObjetivoMeta o menos.")]
+    public float bonoRapidezMeta = 3.0f;
+    [Tooltip("A partir de este tiempo (s) ya no hay bono de rapidez.")]
+    public float tiempoReferenciaMeta = 70.0f;
+    [Tooltip("Con este tiempo (s) o menos se gana el bono completo.")]
+    public float tiempoObjetivoMeta = 50.0f;
+
     [Header("Debug")]
     public bool driftActivo = false;
     public bool enRangoDeCurva = false;
@@ -269,10 +279,17 @@ public class TanukiAgent : Agent
         Vector3 localVel = transform.InverseTransformDirection(rb.linearVelocity);
         float velAvance = (lbc.dirDot < -0.1f || lbc.doOneEighty) ? Mathf.Abs(localVel.z) : localVel.z;
         float maxSpd = lbc.maxSpeed > 0.1f ? lbc.maxSpeed : 50.0f;
-        float forwardSpeedNorm = Mathf.Clamp01(velAvance / maxSpd);
 
-        // Recompensa continua por avanzar hacia adelante (incluyendo cuando va en Fakie / de espaldas)
-        AddReward(0.005f * forwardSpeedNorm);
+        // Velocidad util: si se mueve hacia donde apunta la tabla (de frente o en Fakie) o derrapando
+        // (hasta ~70 grados), cuenta la velocidad real del movimiento, asi derrapar no le quita premio.
+        // Si va muy de lado, solo cuenta lo que avanza a lo largo de la tabla (velAvance, que ya incluye Fakie).
+        Vector3 velPlano = new Vector3(rb.linearVelocity.x, 0.0f, rb.linearVelocity.z);
+        float velocidadUtil = lbc.dirDotABS > 0.35f ? velPlano.magnitude : Mathf.Max(0.0f, velAvance);
+        float speedNorm = Mathf.Clamp01(velocidadUtil / maxSpd);
+
+        // Recompensa por velocidad al cuadrado: sumada en toda la pista premia mas ir rapido
+        // (con la lineal, ir lento o rapido daba casi el mismo total porque solo premiaba distancia).
+        AddReward(recompensaVelocidad * speedNorm * speedNorm);
 
         // Recompensa por drifteo controlado avanzando sobre la pista
         if (lbc.drifting && lbc.grounded && lbc.dirDotABS > 0.35f && lbc.dirDotABS < 0.92f && rb.linearVelocity.magnitude > 10.0f)
@@ -297,6 +314,14 @@ public class TanukiAgent : Agent
         float cambioGiro = Mathf.Abs(steer - steerAnterior);
         AddReward(-0.002f * cambioGiro);
         steerAnterior = steer;
+    }
+
+    // 0 si tarda tiempoReferenciaMeta o mas, bonoRapidezMeta completo si tarda tiempoObjetivoMeta o menos.
+    private float CalcularBonoRapidez(float tiempo)
+    {
+        float rango = tiempoReferenciaMeta - tiempoObjetivoMeta;
+        if (rango <= 0.0f) return 0.0f;
+        return bonoRapidezMeta * Mathf.Clamp01((tiempoReferenciaMeta - tiempo) / rango);
     }
 
     private bool EsMeta(GameObject obj)
@@ -441,7 +466,7 @@ public class TanukiAgent : Agent
             if (tiempoMeta < 0.0f)
             {
                 tiempoMeta = timer;
-                AddReward(recompensaMeta);
+                AddReward(recompensaMeta + CalcularBonoRapidez(timer));
                 if (terminarEpisodioEnMeta)
                 {
                     motivoFin = "Meta";
