@@ -276,9 +276,16 @@ public class RegistroComparativa : MonoBehaviour
 
     private float TiempoInicializacion()
     {
-        if (sistema == Sistema.B_Tanuki03 && agente != null && agente.tiempoPrimeraAccion > 0.0f)
+        if (sistema == Sistema.B_Tanuki03)
         {
-            return agente.tiempoPrimeraAccion - tiempoInicioEscena;
+            if (TrazadaEntrenamientoTanuki.Instance != null && TrazadaEntrenamientoTanuki.Instance.tiempoInicializacionModeloMs > 0.0)
+            {
+                return (float)(TrazadaEntrenamientoTanuki.Instance.tiempoInicializacionModeloMs / 1000.0);
+            }
+            if (agente != null && agente.tiempoPrimeraAccion > 0.0f)
+            {
+                return agente.tiempoPrimeraAccion - tiempoInicioEscena;
+            }
         }
         return 0.0f;
     }
@@ -288,6 +295,10 @@ public class RegistroComparativa : MonoBehaviour
         if (sistema == Sistema.A_Geometrica && TrazadaLinea.Instance != null)
         {
             return TrazadaLinea.Instance.ultimoTiempoGeneracionMs;
+        }
+        if (sistema == Sistema.B_Tanuki03 && TrazadaEntrenamientoTanuki.Instance != null)
+        {
+            return TrazadaEntrenamientoTanuki.Instance.ultimoTiempoGeneracionMs;
         }
         return 0.0;
     }
