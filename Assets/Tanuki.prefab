@@ -129108,6 +129108,7 @@ MonoBehaviour:
   rb: {fileID: 3443768155003124077}
   myHorizontal: 0
   myVertical: 0
+  myDrift: 0
   unlockSpeedLimit: 0
   grounded: 0
   drifting: 0
@@ -129280,8 +129281,32 @@ MonoBehaviour:
   capaPista:
     serializedVersion: 2
     m_Bits: 64
+  capaObstaculos:
+    serializedVersion: 2
+    m_Bits: 0
+  capaMeta:
+    serializedVersion: 2
+    m_Bits: 0
   distanciaSensorLateral: 2
   recompensaWaypoint: 0.8
+  recompensaDrift: 0.004
+  penalizacionObstaculo: -2
+  terminarEpisodioAlChocar: 1
+  recompensaMeta: 2
+  terminarEpisodioEnMeta: 1
+  distanciaVisualizacionLinea: 15
+  radioToleranciaLinea: 4.5
+  recompensaSeguimientoLinea: 0.006
+  recompensaColorLinea: 0.005
+  driftActivo: 0
+  enRangoDeCurva: 0
+  esquivandoObstaculoEnCurva: 0
+  zonaLineaActual: 0
+  distanciaLateralLinea: 0
+  usarTrazadaGeometrica: 1
+  tiempoPrimeraAccion: -1
+  contadorCaidas: 0
+  contadorMetas: 0
   visualizar: 0
   girar: {fileID: 0}
   frenar: {fileID: 0}
@@ -129319,11 +129344,11 @@ MonoBehaviour:
     m_ActionSpec:
       m_NumContinuousActions: 2
       BranchSizes: 02000000
-    VectorActionSize: 02000000
+    VectorActionSize: 
     VectorActionDescriptions: []
     VectorActionSpaceType: 1
     hasUpgradedBrainParametersWithActionSpec: 1
-  m_Model: {fileID: 0}
+  m_Model: {fileID: 5022602860645237092, guid: 429783a9fb9ffba448fe6e7338b51ea3, type: 3}
   m_InferenceDevice: 0
   m_BehaviorType: 0
   m_BehaviorName: Tanuki
