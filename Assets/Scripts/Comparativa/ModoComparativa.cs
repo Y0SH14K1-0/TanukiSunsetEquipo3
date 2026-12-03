@@ -1,14 +1,21 @@
 using UnityEngine;
+using Unity.InferenceEngine;
 using Unity.MLAgents.Policies;
 
 // Selecciona el sistema de la comparativa al iniciar la escena.
 // modo A (0): Sistema A (trazada geometrica TrazadaLinea + ConductorTrazadaGeometrica).
-// modo B (1): Sistema B (trazada generada por rollout neuronal de Tanuki.onnx con TrazadaEntrenamientoTanuki + conduccion ONNX).
+// modo B (1): Sistema B (el modelo entrenado conduce y TrazadaEntrenamientoTanuki graba/dibuja su recorrido).
 public class ModoComparativa : MonoBehaviour
 {
     public enum Modo { A_Geometrica = 0, B_Tanuki03 = 1 }
 
     public Modo modo = Modo.A_Geometrica;
+
+    [Tooltip("Modelo entrenado para el Sistema B. Si queda vacio se usa Resources/TanukiBien.")]
+    public ModelAsset modeloB;
+
+    [Tooltip("Solo para pruebas: no reiniciar el episodio al chocar en el Sistema B.")]
+    public bool noTerminarPorChoqueEnB = false;
 
     private void Awake()
     {
@@ -43,14 +50,21 @@ public class ModoComparativa : MonoBehaviour
                 trazadaGeom.mostrarLinea = true;
             }
 
-            TrazadaEntrenamientoTanuki trazadaIA = rg != null ? rg.GetComponent<TrazadaEntrenamientoTanuki>() : null;
-            if (trazadaIA != null)
+            if (rg != null)
             {
-                trazadaIA.mostrarLinea = false;
-                trazadaIA.enabled = false;
+                TrazadaEntrenamientoTanuki trazadaIA = rg.GetComponent<TrazadaEntrenamientoTanuki>();
+                if (trazadaIA != null)
+                {
+                    trazadaIA.mostrarLinea = false;
+                    trazadaIA.enabled = false;
+                }
             }
 
-            if (agente != null) agente.usarTrazadaGeometrica = true;
+            if (agente != null)
+            {
+                agente.usarTrazadaGeometrica = true;
+                agente.terminarEpisodioAlChocar = true;
+            }
 
             ConductorTrazadaGeometrica conductor = tanuki.GetComponent<ConductorTrazadaGeometrica>();
             if (conductor == null) conductor = tanuki.AddComponent<ConductorTrazadaGeometrica>();
@@ -59,6 +73,7 @@ public class ModoComparativa : MonoBehaviour
         }
         else
         {
+            // Sistema B: sin trazada geometrica. El modelo conduce y se graba su recorrido.
             if (rg != null) rg.activarTrazadaLinea = false;
             if (trazadaGeom != null)
             {
@@ -66,29 +81,44 @@ public class ModoComparativa : MonoBehaviour
                 trazadaGeom.enabled = false;
             }
 
-            // Activar el generador de trazada basado en el modelo entrenado Tanuki.onnx (Sistema B)
-            if (rg != null)
+            ConductorTrazadaGeometrica conductor = tanuki.GetComponent<ConductorTrazadaGeometrica>();
+            if (conductor != null) conductor.enabled = false;
+
+            if (comportamiento != null)
             {
-                TrazadaEntrenamientoTanuki trazadaIA = rg.GetComponent<TrazadaEntrenamientoTanuki>();
-                if (trazadaIA == null) trazadaIA = rg.gameObject.AddComponent<TrazadaEntrenamientoTanuki>();
-                trazadaIA.objetivoVisualizacion = tanuki.transform;
-                if (comportamiento != null && comportamiento.Model != null)
+                ModelAsset modelo = modeloB != null ? modeloB : Resources.Load<ModelAsset>("TanukiBien");
+                if (modelo != null)
                 {
-                    trazadaIA.modeloOnnx = comportamiento.Model;
+                    comportamiento.Model = modelo;
+                    Debug.Log("[ModoComparativa] Sistema B usando modelo: " + modelo.name);
                 }
-                trazadaIA.enabled = true;
-                trazadaIA.mostrarLinea = true;
+                else
+                {
+                    Debug.LogError("[ModoComparativa] No se encontro el modelo ONNX del Sistema B.");
+                }
+                comportamiento.BehaviorType = BehaviorType.InferenceOnly;
             }
 
             if (agente != null)
             {
                 agente.usarTrazadaGeometrica = false;
+                agente.terminarEpisodioAlChocar = !noTerminarPorChoqueEnB;
+                // Reinicializar la politica del agente para que tome el modelo nuevo
+                agente.enabled = false;
                 agente.enabled = true;
             }
 
-            ConductorTrazadaGeometrica conductor = tanuki.GetComponent<ConductorTrazadaGeometrica>();
-            if (conductor != null) conductor.enabled = false;
-            if (comportamiento != null) comportamiento.BehaviorType = BehaviorType.InferenceOnly;
+            if (rg != null)
+            {
+                TrazadaEntrenamientoTanuki trazadaIA = rg.GetComponent<TrazadaEntrenamientoTanuki>();
+                if (trazadaIA == null) trazadaIA = rg.gameObject.AddComponent<TrazadaEntrenamientoTanuki>();
+                trazadaIA.objetivoVisualizacion = tanuki.transform;
+                trazadaIA.modeloOnnx = comportamiento != null ? comportamiento.Model : modeloB;
+                trazadaIA.mostrarLinea = true;
+                trazadaIA.enabled = true;
+                trazadaIA.ReconstruirTrazadaConModelo();
+            }
+
             registro.sistema = RegistroComparativa.Sistema.B_Tanuki03;
         }
     }

@@ -1,128 +1,79 @@
+using System;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using Unity.MLAgents.Policies;
+using Unity.InferenceEngine;
 
 public static class ValidarComparativa
 {
-    private static readonly string[] Escenas =
-    {
-        "Assets/Scenes/Comparativa_A_Geometrica.unity",
-        "Assets/Scenes/Comparativa_B_Tanuki03.unity"
-    };
-
     public static void EjecutarBatch()
     {
-        foreach (string ruta in Escenas)
+        // 1. Escenas de la comparativa
+        foreach (string ruta in new[] { "Assets/Scenes/Comparativa_A_Geometrica.unity", "Assets/Scenes/Comparativa_B_Tanuki03.unity" })
         {
-            Scene escena = EditorSceneManager.OpenScene(ruta, OpenSceneMode.Single);
+            Scene e = EditorSceneManager.OpenScene(ruta, OpenSceneMode.Single);
             int perdidos = 0;
-            foreach (GameObject go in escena.GetRootGameObjects())
-            {
+            foreach (GameObject go in e.GetRootGameObjects())
                 foreach (Component c in go.GetComponentsInChildren<Component>(true))
-                {
                     if (c == null) perdidos++;
-                }
-            }
-            Debug.Log("[ValidarComparativa] " + ruta + " abierta | componentes perdidos: " + perdidos);
+            Debug.Log("[Validar] " + ruta + " | componentes perdidos: " + perdidos);
         }
 
-        // Prueba real en motor de Unity de la generacion de trazada del Sistema A vs Sistema B (Tanuki.onnx)
-        ProbarGeneracionEnMotor();
-    }
+        // 2. Modelo del Sistema B
+        ModelAsset mRes = Resources.Load<ModelAsset>("TanukiBien");
+        Debug.Log("[Validar] Resources/TanukiBien -> " + (mRes != null ? mRes.name : "NULL"));
 
-    private static void ProbarGeneracionEnMotor()
-    {
-        var modelAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Tanuki.onnx");
-        if (modelAsset != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(modelAsset, out string guidReal, out long localIdReal))
-        {
-            Debug.Log("[ValidarComparativa] Tanuki.onnx cargado con exito -> GUID: " + guidReal + " | localFileID: " + localIdReal);
-        }
+        ModelAsset mPath = AssetDatabase.LoadAssetAtPath<ModelAsset>("Assets/Resources/TanukiBien.onnx");
+        Debug.Log("[Validar] Assets/Resources/TanukiBien.onnx -> " + (mPath != null ? mPath.name : "NULL"));
 
-        // Asignar ModelAsset nativamente al prefab Assets/Tanuki.prefab
-        GameObject prefabRoot = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Tanuki.prefab");
-        if (prefabRoot != null && modelAsset != null)
+        ModelAsset mOld = AssetDatabase.LoadAssetAtPath<ModelAsset>("Assets/Tanuki.onnx");
+        Debug.Log("[Validar] Assets/Tanuki.onnx -> " + (mOld != null ? mOld.name : "NULL"));
+
+        // 3. Inferencia real con Unity InferenceEngine
+        var pruebas = new System.Collections.Generic.List<(string nombre, ModelAsset modelo)>
         {
-            BehaviorParameters bpPrefab = prefabRoot.GetComponent<BehaviorParameters>();
-            if (bpPrefab != null)
+            ("TanukiBien", mRes),
+            ("Tanuki", mOld)
+        };
+        foreach (var par in pruebas)
+        {
+            ModelAsset m = par.modelo;
+            if (m == null) { Debug.Log("[Validar] " + par.nombre + ": SIN MODELO"); continue; }
+            try
             {
-                bpPrefab.Model = modelAsset;
-                EditorUtility.SetDirty(bpPrefab);
-                EditorUtility.SetDirty(prefabRoot);
-                PrefabUtility.SavePrefabAsset(prefabRoot);
-                AssetDatabase.SaveAssets();
+                var modelo = ModelLoader.Load(m);
+                using var worker = new Worker(modelo, BackendType.CPU);
+                using var o0 = new Tensor<float>(new TensorShape(1, 245));
+                using var o1 = new Tensor<float>(new TensorShape(1, 96));
+                using var o2 = new Tensor<float>(new TensorShape(1, 8));
+                using var o3 = new Tensor<float>(new TensorShape(1, 8));
+                using var mk = new Tensor<float>(new TensorShape(1, 2), new float[] { 1f, 1f });
+                worker.SetInput("obs_0", o0);
+                worker.SetInput("obs_1", o1);
+                worker.SetInput("obs_2", o2);
+                worker.SetInput("obs_3", o3);
+                worker.SetInput("action_masks", mk);
+                worker.Schedule();
+                var cont = worker.PeekOutput("continuous_actions") as Tensor<float>;
+                var disc = worker.PeekOutput("discrete_actions") as Tensor<int>;
+                if (cont != null) cont.CompleteAllPendingOperations();
+                if (disc != null) disc.CompleteAllPendingOperations();
+                Debug.Log(string.Format("[Validar] {0}: INFERENCIA OK | steer={1:F3} accel={2:F3} drift={3}",
+                    par.nombre, cont != null ? cont[0, 0] : 0f, cont != null ? cont[0, 1] : 0f, disc != null ? disc[0, 0] : -1));
             }
-        }
-
-        Scene escena = EditorSceneManager.OpenScene("Assets/Scenes/Comparativa_B_Tanuki03.unity", OpenSceneMode.Single);
-        RoadGenerator rg = Object.FindFirstObjectByType<RoadGenerator>();
-        TanukiAgent agente = Object.FindFirstObjectByType<TanukiAgent>();
-        if (rg == null || agente == null)
-        {
-            Debug.LogError("[ValidarComparativa] No se encontro RoadGenerator o TanukiAgent.");
-            return;
-        }
-
-        BehaviorParameters bp = agente.GetComponent<BehaviorParameters>();
-        Debug.Log("[ValidarComparativa] Modelo asignado en TanukiAgent: " + (bp != null && bp.Model != null ? bp.Model.name : "NULL"));
-
-        // Generar los segmentos de pista iniciales igual que en RoadGenerator.Start()
-        var listaSegmentos = new System.Collections.Generic.List<RoadSegment>();
-        if (rg.startRoadSegment != null) listaSegmentos.Add(rg.startRoadSegment);
-        Transform anchor = rg.startRoadSegment.endPosition.transform;
-
-        if (rg.levelRoadLibraries != null && rg.levelRoadLibraries.Count > 0 && rg.levelRoadLibraries[0].roadSegmentEvents.Count > 0)
-        {
-            var prefabs = rg.levelRoadLibraries[0].roadSegmentEvents[0].roadPrefab;
-            int limite = Mathf.Min(8, prefabs.Count);
-            for (int i = 0; i < limite; i++)
+            catch (Exception ex)
             {
-                GameObject inst = Object.Instantiate(prefabs[i], anchor.position, anchor.rotation);
-                RoadSegment seg = inst.GetComponent<RoadSegment>();
-                if (seg != null)
-                {
-                    listaSegmentos.Add(seg);
-                    anchor = seg.endPosition.transform;
-                }
+                Debug.LogError("[Validar] " + par.nombre + ": FALLO -> " + ex.Message);
             }
         }
-        Physics.SyncTransforms();
 
-        // 1. Medir Sistema A (TrazadaLinea geometrica) sobre los mismos segmentos
-        TrazadaLinea trazadaA = rg.GetComponent<TrazadaLinea>();
-        if (trazadaA == null) trazadaA = rg.gameObject.AddComponent<TrazadaLinea>();
-        trazadaA.objetivoVisualizacion = agente.transform;
-        trazadaA.ReconstruirTrazada(listaSegmentos);
-        Debug.Log(string.Format(
-            "[ValidarComparativa] SISTEMA A (Geometrica) -> Tiempo generacion: {0:F3} ms | TieneTrazadaValida: {1}",
-            trazadaA.ultimoTiempoGeneracionMs,
-            trazadaA.TieneTrazadaValida
-        ));
+        // 4. Modo de la escena B
+        Scene eb = EditorSceneManager.OpenScene("Assets/Scenes/Comparativa_B_Tanuki03.unity", OpenSceneMode.Single);
+        ModoComparativa[] modos = UnityEngine.Object.FindObjectsByType<ModoComparativa>(FindObjectsSortMode.None);
+        foreach (var mc in modos)
+            Debug.Log("[Validar] Escena B -> ModoComparativa.modo = " + mc.modo + " | modeloB = " + (mc.modeloB != null ? mc.modeloB.name : "null (usa Resources)"));
 
-        // 2. Medir Sistema B (TrazadaEntrenamientoTanuki con modelo Tanuki.onnx) sobre los mismos segmentos
-        TrazadaEntrenamientoTanuki trazadaB = rg.GetComponent<TrazadaEntrenamientoTanuki>();
-        if (trazadaB == null) trazadaB = rg.gameObject.AddComponent<TrazadaEntrenamientoTanuki>();
-        trazadaB.objetivoVisualizacion = agente.transform;
-        if (bp != null) trazadaB.modeloOnnx = bp.Model;
-        trazadaB.InicializarModeloYSensor();
-
-        // Inyectar los segmentos en RoadGenerator mediante reflexion para probar ReconstruirTrazadaConModelo
-        var fieldQueue = typeof(RoadGenerator).GetField("roadQueue", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        if (fieldQueue != null)
-        {
-            var q = new System.Collections.Generic.Queue<RoadSegment>(listaSegmentos);
-            fieldQueue.SetValue(rg, q);
-        }
-
-        trazadaB.ReconstruirTrazadaConModelo();
-        Debug.Log(string.Format(
-            "[ValidarComparativa] SISTEMA B (Tanuki.onnx) -> Inicializacion ONNX: {0:F3} ms | Tiempo generacion rollout IA: {1:F3} ms | Inferencias ONNX ejecutadas: {2} | Curvas generadas: {3} | Puntos totales IA: {4}",
-            trazadaB.tiempoInicializacionModeloMs,
-            trazadaB.ultimoTiempoGeneracionMs,
-            trazadaB.inferenciasEjecutadasEnGeneracion,
-            trazadaB.CantidadTramosGenerados,
-            trazadaB.ObtenerTotalPuntosGenerados()
-        ));
+        Debug.Log("[Validar] FIN");
     }
 }
