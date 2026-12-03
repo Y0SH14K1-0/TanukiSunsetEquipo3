@@ -14275,6 +14275,7 @@ MonoBehaviour:
   mascaraPista:
     serializedVersion: 2
     m_Bits: 65
+  ultimoTiempoGeneracionMs: 0
 --- !u!4 &2665092952476430172
 Transform:
   m_ObjectHideFlags: 0

@@ -163,6 +163,8 @@ public class TrazadaLinea : MonoBehaviour
     private readonly List<TramoCurva> tramosCurva = new List<TramoCurva>(16);
     private readonly List<Vector3> puntosControlTemp = new List<Vector3>(16);
     private readonly List<Collider> obstaculosTemp = new List<Collider>(32);
+    // Posicion original de cada Waypoint antes de que el esquive la modifique (evita acumulacion entre reconstrucciones).
+    private readonly Dictionary<Transform, Vector3> posicionesOriginalesWaypoint = new Dictionary<Transform, Vector3>();
 
     private readonly List<Vector3> puntosVisiblesActuales = new List<Vector3>(160);
     private readonly List<Color> coloresVisiblesActuales = new List<Color>(160);
@@ -462,6 +464,7 @@ public class TrazadaLinea : MonoBehaviour
     {
         if (segmentosActivos == null) return;
         var cronometroGeneracion = System.Diagnostics.Stopwatch.StartNew();
+        RestaurarPosicionesWaypointOriginales();
 
         InicializarRenderizadorMalla();
         Physics.SyncTransforms();
@@ -517,6 +520,14 @@ public class TrazadaLinea : MonoBehaviour
                 waypointsSegmento.RemoveAt(mejorIndice);
             }
 
+            foreach (Transform wpOriginal in waypointsOrdenados)
+            {
+                if (wpOriginal != null && !posicionesOriginalesWaypoint.ContainsKey(wpOriginal))
+                {
+                    posicionesOriginalesWaypoint.Add(wpOriginal, wpOriginal.position);
+                }
+            }
+
             TramoCurva curva = ConstruirTramoCurva(segmento, inicioSeg, finSeg, waypointsOrdenados);
             if (curva != null && curva.puntos.Count >= 4)
             {
@@ -526,6 +537,20 @@ public class TrazadaLinea : MonoBehaviour
 
         cacheIndiceCurvaVisual = 0;
         ultimoTiempoGeneracionMs = cronometroGeneracion.Elapsed.TotalMilliseconds;
+    }
+
+    private void RestaurarPosicionesWaypointOriginales()
+    {
+        var claves = new List<Transform>(posicionesOriginalesWaypoint.Keys);
+        foreach (Transform wp in claves)
+        {
+            if (wp == null)
+            {
+                posicionesOriginalesWaypoint.Remove(wp);
+                continue;
+            }
+            wp.position = posicionesOriginalesWaypoint[wp];
+        }
     }
 
     private TramoCurva ConstruirTramoCurva(
