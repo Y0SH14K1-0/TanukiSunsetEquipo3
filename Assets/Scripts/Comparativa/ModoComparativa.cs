@@ -102,6 +102,7 @@ public class ModoComparativa : MonoBehaviour
             if (agente != null)
             {
                 agente.usarTrazadaGeometrica = false;
+                agente.diagnosticoComparativa = true;
                 agente.terminarEpisodioAlChocar = !noTerminarPorChoqueEnB;
                 // Reinicializar la politica del agente para que tome el modelo nuevo
                 agente.enabled = false;

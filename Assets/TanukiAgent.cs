@@ -114,6 +114,8 @@ public class TanukiAgent : Agent
     [Header("Comparativa A vs B (Tanuki03)")]
     [Tooltip("Si esta desactivado, el agente no usa la trazada geometrica para recompensar (sistema B).")]
     public bool usarTrazadaGeometrica = true;
+    [Tooltip("Muestra en consola motivo de fin de episodio y estado periodico (para diagnostico).")]
+    public bool diagnosticoComparativa = false;
     [HideInInspector] public float tiempoPrimeraAccion = -1.0f;
     [HideInInspector] public int contadorCaidas = 0;
     [HideInInspector] public int contadorMetas = 0;
@@ -462,6 +464,7 @@ public class TanukiAgent : Agent
             if (terminarEpisodioAlChocar)
             {
                 motivoFin = "Choque";
+                if (diagnosticoComparativa) Debug.Log("[B-Diag] FIN Choque | t=" + timer.ToString("F1") + " | pos=" + transform.position + " | v=" + rb.linearVelocity.magnitude.ToString("F1"));
                 EndEpisode();
             }
         }
@@ -499,6 +502,7 @@ public class TanukiAgent : Agent
             if (terminarEpisodioAlChocar)
             {
                 motivoFin = "Choque";
+                if (diagnosticoComparativa) Debug.Log("[B-Diag] FIN Choque | t=" + timer.ToString("F1") + " | pos=" + transform.position + " | v=" + rb.linearVelocity.magnitude.ToString("F1"));
                 EndEpisode();
             }
         }
@@ -527,6 +531,10 @@ public class TanukiAgent : Agent
     private void FixedUpdate()
     {
         timer += Time.fixedDeltaTime;
+        if (diagnosticoComparativa && Mathf.Abs(timer - Mathf.Round(timer)) < Time.fixedDeltaTime * 0.5f)
+        {
+            Debug.Log("[B-Diag] t=" + timer.ToString("F0") + " v=" + rb.linearVelocity.magnitude.ToString("F1") + " accel=" + lbc.myVertical.ToString("F2") + " steer=" + lbc.myHorizontal.ToString("F2") + " drift=" + lbc.myDrift + " pos=" + transform.position);
+        }
         distanciaRecorrida += rb.linearVelocity.magnitude * Time.fixedDeltaTime;
         if (lbc.drifting) tiempoDrifteando += Time.fixedDeltaTime;
 
@@ -551,6 +559,7 @@ public class TanukiAgent : Agent
             AddReward(-2.0f);
             motivoFin = "Caida";
             contadorCaidas++;
+            if (diagnosticoComparativa) Debug.Log("[B-Diag] FIN Caida | t=" + timer.ToString("F1") + " | pos=" + transform.position + " | v=" + rb.linearVelocity.magnitude.ToString("F1"));
             EndEpisode();
             return;
         }
@@ -565,6 +574,7 @@ public class TanukiAgent : Agent
             {
                 AddReward(-1.0f);
                 motivoFin = "Atascado";
+                if (diagnosticoComparativa) Debug.Log("[B-Diag] FIN Atascado | t=" + timer.ToString("F1") + " | pos=" + transform.position + " | v=" + rb.linearVelocity.magnitude.ToString("F1"));
                 EndEpisode();
                 return;
             }

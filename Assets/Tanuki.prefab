@@ -129298,6 +129298,10 @@ MonoBehaviour:
   radioToleranciaLinea: 4.5
   recompensaSeguimientoLinea: 0.006
   recompensaColorLinea: 0.005
+  recompensaVelocidad: 0.008
+  bonoRapidezMeta: 3
+  tiempoReferenciaMeta: 70
+  tiempoObjetivoMeta: 50
   driftActivo: 0
   enRangoDeCurva: 0
   esquivandoObstaculoEnCurva: 0
@@ -129348,14 +129352,14 @@ MonoBehaviour:
     VectorActionDescriptions: []
     VectorActionSpaceType: 1
     hasUpgradedBrainParametersWithActionSpec: 1
-  m_Model: {fileID: 5022602860645237092, guid: 429783a9fb9ffba448fe6e7338b51ea3, type: 3}
+  m_Model: {fileID: 5022602860645237092, guid: b7e4c2a1f3d84a6c9e5b1d2f3a4c5e6d, type: 3}
   m_InferenceDevice: 0
   m_BehaviorType: 0
   m_BehaviorName: Tanuki
   TeamId: 0
   m_UseChildSensors: 1
   m_UseChildActuators: 1
-  m_DeterministicInference: 0
+  m_DeterministicInference: 1
   m_ObservableAttributeHandling: 2
 --- !u!1 &6350141812098927250
 GameObject:
